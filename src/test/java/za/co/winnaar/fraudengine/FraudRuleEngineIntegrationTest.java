@@ -1,0 +1,151 @@
+package za.co.winnaar.fraudengine;
+
+import za.co.winnaar.fraudengine.controller.FraudAlertResponse;
+import za.co.winnaar.fraudengine.controller.FraudCheckResponse;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * End-to-end coverage of the core flow: submitEvent -> evaluate -> persist -> retrieve,
+ * plus the two error paths a client is most likely to hit (invalid payload,
+ * duplicate submission).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class FraudRuleEngineIntegrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16")
+            .withDatabaseName("fraud_engine")
+            .withUsername("fraud_engine")
+            .withPassword("fraud_engine");
+
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private TestRestTemplate restTemplate;
+
+    @Test
+    void submittingHighValueEvent_isFlaggedPersistedAndRetrievable() {
+        UUID eventId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+
+        ResponseEntity<FraudCheckResponse> submitResponse = restTemplate.postForEntity(
+                url("/api/v1/transaction-events"),
+                jsonRequest(highValuePayload(eventId, customerId)),
+                FraudCheckResponse.class
+        );
+
+        assertThat(submitResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(submitResponse.getBody()).isNotNull();
+        assertThat(submitResponse.getBody().flagged()).isTrue();
+        assertThat(submitResponse.getBody().flags())
+                .anyMatch(flag -> flag.ruleName().equals("HIGH_VALUE_TRANSACTION"));
+
+        ResponseEntity<FraudAlertResponse> getResponse = restTemplate.getForEntity(
+                url("/api/v1/transaction-events/" + eventId),
+                FraudAlertResponse.class
+        );
+
+        assertThat(getResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(getResponse.getBody()).isNotNull();
+        assertThat(getResponse.getBody().eventId()).isEqualTo(eventId);
+        assertThat(getResponse.getBody().customerId()).isEqualTo(customerId);
+    }
+
+    @Test
+    void submittingInvalidPayload_returns400WithFieldErrors() {
+        String invalidJson = """
+                {
+                  "customerId": "%s",
+                  "transactionId": "txn_missing_event_id",
+                  "timestamp": "%s",
+                  "amount": 100.00,
+                  "currency": "ZAR",
+                  "category": "GROCERIES",
+                  "merchant": { "name": "Pick n Pay", "mcc": "5411" },
+                  "location": { "country": "ZA", "city": "Cape Town", "latitude": -33.9249, "longitude": 18.4241 },
+                  "paymentMethod": "CARD",
+                  "cardLast4": "1234"
+                }
+                """.formatted(UUID.randomUUID(), Instant.now());
+
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                url("/api/v1/transaction-events"),
+                jsonRequest(invalidJson),
+                String.class
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("eventId");
+    }
+
+    @Test
+    void submittingSameEventTwice_returns409OnSecondAttempt() {
+        UUID eventId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        String payload = highValuePayload(eventId, customerId);
+
+        ResponseEntity<FraudCheckResponse> first = restTemplate.postForEntity(
+                url("/api/v1/transaction-events"), jsonRequest(payload), FraudCheckResponse.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<String> second = restTemplate.postForEntity(
+                url("/api/v1/transaction-events"), jsonRequest(payload), String.class);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private String highValuePayload(UUID eventId, UUID customerId) {
+        return """
+                {
+                  "eventId": "%s",
+                  "customerId": "%s",
+                  "transactionId": "txn_%s",
+                  "timestamp": "%s",
+                  "amount": 200000.00,
+                  "currency": "ZAR",
+                  "category": "ELECTRONICS",
+                  "merchant": { "name": "Incredible Connection", "mcc": "5732" },
+                  "location": { "country": "ZA", "city": "Johannesburg", "latitude": -26.2041, "longitude": 28.0473 },
+                  "paymentMethod": "CARD",
+                  "cardLast4": "4242"
+                }
+                """.formatted(eventId, customerId, UUID.randomUUID(), Instant.now());
+    }
+
+    private HttpEntity<String> jsonRequest(String body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new HttpEntity<>(body, headers);
+    }
+
+    private String url(String path) {
+        return "http://localhost:%d%s".formatted(port, path);
+    }
+}

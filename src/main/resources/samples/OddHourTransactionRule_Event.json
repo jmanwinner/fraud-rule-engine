@@ -1,0 +1,21 @@
+{
+  "eventId": "b3f1e2a0-9c2d-4e5a-8f11-2f7a6d9c1117",
+  "customerId": "a1c9e8b0-1235-4abc-9def-0987654321ab",
+  "transactionId": "txn_8827364",
+  "timestamp": "2026-07-16T01:00:00Z",
+  "amount": 7000.00,
+  "currency": "ZAR",
+  "category": "ELECTRONICS",
+  "merchant": {
+    "name": "Incredible Connection",
+    "mcc": "5732"
+  },
+  "location": {
+    "country": "ZA",
+    "city": "Johannesburg",
+    "latitude": -26.2041,
+    "longitude": 28.0473
+  },
+  "paymentMethod": "CARD",
+  "cardLast4": "4242"
+}

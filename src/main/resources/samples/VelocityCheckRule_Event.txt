@@ -1,0 +1,1 @@
+Perform more than 5 transactions with the same customerId within 10 minutes
