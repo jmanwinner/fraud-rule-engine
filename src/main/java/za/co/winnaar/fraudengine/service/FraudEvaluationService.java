@@ -1,10 +1,10 @@
 package za.co.winnaar.fraudengine.service;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jeasy.rules.api.Facts;
 import org.jeasy.rules.api.Rules;
 import org.jeasy.rules.api.RulesEngine;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,10 +27,10 @@ import java.util.UUID;
  * to a shared FraudCheckResult, which may be persisted as an alert.
  */
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class FraudEvaluationService {
-
-    private static final Logger log = LoggerFactory.getLogger(FraudEvaluationService.class);
 
     private static final Duration VELOCITY_WINDOW = Duration.ofMinutes(10);
 
@@ -38,16 +38,6 @@ public class FraudEvaluationService {
     private final TransactionEventRepository transactionEventRepository;
     private final RulesEngine rulesEngine;
     private final Rules fraudRules;
-
-    public FraudEvaluationService(FraudAlertRepository fraudAlertRepository,
-                                   TransactionEventRepository transactionEventRepository,
-                                   RulesEngine rulesEngine,
-                                   Rules fraudRules) {
-        this.fraudAlertRepository = fraudAlertRepository;
-        this.transactionEventRepository = transactionEventRepository;
-        this.rulesEngine = rulesEngine;
-        this.fraudRules = fraudRules;
-    }
 
     public FraudCheckResult evaluate(TransactionEvent event) {
         long startedAt = System.nanoTime();

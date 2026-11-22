@@ -1,20 +1,18 @@
 package za.co.winnaar.fraudengine.config;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jeasy.rules.api.Rules;
 import org.jeasy.rules.api.RulesEngine;
 import org.jeasy.rules.api.RulesEngineParameters;
 import org.jeasy.rules.core.DefaultRulesEngine;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(FraudRuleProperties.class)
 public class RulesEngineConfig {
-
-    private static final Logger log = LoggerFactory.getLogger(RulesEngineConfig.class);
 
     @Bean
     public Rules fraudRules(FraudRuleProperties properties) {

@@ -8,6 +8,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -18,6 +21,8 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "fraud_alerts")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // required by JPA
 public class FraudAlert {
 
     @Id
@@ -50,10 +55,6 @@ public class FraudAlert {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    protected FraudAlert() {
-        // required by JPA
-    }
-
     public FraudAlert(UUID eventId, String transactionId, UUID customerId,
                        BigDecimal amount, String currency,
                        Severity highestSeverity, List<FraudFlag> flags) {
@@ -69,40 +70,5 @@ public class FraudAlert {
     @PrePersist
     void onCreate() {
         this.createdAt = Instant.now();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getEventId() {
-        return eventId;
-    }
-
-    public String getTransactionId() {
-        return transactionId;
-    }
-
-    public UUID getCustomerId() {
-        return customerId;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public String getCurrency() {
-        return currency;
-    }
-
-    public Severity getHighestSeverity() {
-        return highestSeverity;
-    }
-
-    public List<FraudFlag> getFlags() {
-        return flags;
-    }
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }

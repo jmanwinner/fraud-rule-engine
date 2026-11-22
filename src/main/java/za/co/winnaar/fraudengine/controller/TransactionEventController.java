@@ -1,5 +1,6 @@
 package za.co.winnaar.fraudengine.controller;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudAlert;
@@ -25,15 +26,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import java.util.UUID;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/v1/transaction-events")
 @Tag(name = "Transaction Events", description = "Ingests categorized transaction events and evaluates them for fraud")
 public class TransactionEventController {
 
     private final FraudEvaluationService fraudEvaluationService;
-
-    public TransactionEventController(FraudEvaluationService fraudEvaluationService) {
-        this.fraudEvaluationService = fraudEvaluationService;
-    }
 
     @PostMapping
     @Operation(

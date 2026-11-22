@@ -78,6 +78,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Compile-time boilerplate reduction (getters, constructors, loggers); version managed by Spring Boot -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Real Postgres container for the integration test, not H2 -->
         <dependency>
             <groupId>org.testcontainers</groupId>
@@ -101,6 +108,15 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- Lombok is compile-time only; keep it out of the executable jar -->
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
             </plugin>
         </plugins>
     </build>
