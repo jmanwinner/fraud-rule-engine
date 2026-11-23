@@ -121,6 +121,16 @@ class FraudRuleEngineIntegrationTest {
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
+    @Test
+    void healthAndProbeEndpoints_areUp() {
+        for (String path : new String[]{"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"}) {
+            ResponseEntity<String> response = restTemplate.getForEntity(url(path), String.class);
+
+            assertThat(response.getStatusCode()).as(path).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).as(path).contains("\"status\":\"UP\"");
+        }
+    }
+
     private String highValuePayload(UUID eventId, UUID customerId) {
         return """
                 {

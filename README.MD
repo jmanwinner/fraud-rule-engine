@@ -83,6 +83,8 @@ docker compose up --build
 
 The API will be available at `http://localhost:8080`.
 Swagger UI: `http://localhost:8080/swagger-ui.html`
+Health: `http://localhost:8080/actuator/health` (probes at `/actuator/health/liveness` and
+`/actuator/health/readiness`)
 
 To stop and remove the containers:
 
@@ -271,7 +273,7 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 27 tests, all passing.**
+**Automated tests: 28 tests, all passing.**
 
 ```bash
 mvn test
@@ -299,9 +301,10 @@ disabled rule isn't.
 mocked (no database or Docker), checks that a page size above 100 is capped to 100, and that
 unexpected errors return a generic 500 while client errors (bad UUID) still return 400.
 
-**Integration test** (`FraudRuleEngineIntegrationTest`, 3 tests) - exercises the full stack
+**Integration test** (`FraudRuleEngineIntegrationTest`, 4 tests) - exercises the full stack
 end-to-end: submit → evaluate → persist → retrieve, plus the two error paths a client is
-most likely to hit (invalid payload, duplicate submission). Uses Testcontainers to spin up a
+most likely to hit (invalid payload, duplicate submission), and that the health, liveness
+and readiness endpoints are up. Uses Testcontainers to spin up a
 real, throwaway Postgres 16 container per run, so it genuinely exercises the Flyway
 migrations and JSONB persistence - not a simplified in-memory substitute.
 

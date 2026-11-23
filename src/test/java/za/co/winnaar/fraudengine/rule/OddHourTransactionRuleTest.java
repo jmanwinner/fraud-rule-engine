@@ -27,7 +27,7 @@ class OddHourTransactionRuleTest {
 
     private final RulesEngine rulesEngine = new DefaultRulesEngine();
     private final Rules rules = new Rules(new OddHourTransactionRule(
-            new FraudRuleProperties.OddHour(true, ZoneId.of("Africa/Johannesburg"), LocalTime.of(2, 0), LocalTime.of(5, 0)))));
+            new FraudRuleProperties.OddHour(true, ZoneId.of("Africa/Johannesburg"), LocalTime.of(2, 0), LocalTime.of(5, 0))));
 
     @Test
     void insideWindow_isFlaggedLow() {
