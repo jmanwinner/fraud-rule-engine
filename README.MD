@@ -179,8 +179,8 @@ was never submitted, or it was submitted but not flagged).
 Retrieves a paginated list of all fraud alerts raised for a customer, newest first by
 default.
 
-**Query parameters:** `page` (default `0`), `size` (default `20`), `sort` (e.g.
-`createdAt,asc`).
+**Query parameters:** `page` (default `0`), `size` (default `20`, max `100` - anything
+larger is capped to 100), `sort` (e.g. `createdAt,asc`).
 
 Returns `200` with an empty page if the customer has no alerts (not a `404` - the customer
 resource conceptually exists regardless of alert count).
@@ -271,7 +271,7 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 24 tests, all passing.**
+**Automated tests: 25 tests, all passing.**
 
 ```bash
 mvn test
@@ -294,6 +294,9 @@ single rule in isolation:
 **Config test** (`RulesEngineConfigTest`, 2 tests) - loads the real `application.yml` into a
 minimal Spring context (no database) and checks all the rules are registered, and that a
 disabled rule isn't.
+
+**Controller test** (`TransactionEventControllerTest`, 1 test) - `@WebMvcTest` with the service
+mocked (no database or Docker), checks that a page size above 100 is capped to 100.
 
 **Integration test** (`FraudRuleEngineIntegrationTest`, 3 tests) - exercises the full stack
 end-to-end: submit → evaluate → persist → retrieve, plus the two error paths a client is
@@ -352,5 +355,6 @@ src/main/resources/
 src/test/java/za/co/winnaar/fraudengine/
 ├── FraudRuleEngineIntegrationTest.java
 ├── config/ - RulesEngineConfigTest
+├── controller/ - TransactionEventControllerTest (web layer, service mocked)
 └── rule/ - one unit test class per rule
 ```

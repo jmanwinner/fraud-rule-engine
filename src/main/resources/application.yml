@@ -23,6 +23,13 @@ spring:
   jackson:
     time-zone: Africa/Johannesburg
 
+  data:
+    web:
+      pageable:
+        # Requests for a bigger page are capped to this - stops ?size=1000000 pulling a customer's whole history
+        max-page-size: 100
+        serialization-mode: via-dto
+
 server:
   port: ${SERVER_PORT:8080}
 
