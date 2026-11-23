@@ -14,9 +14,10 @@ import za.co.winnaar.fraudengine.event.TransactionEvent;
 
 /**
  * Flags transactions whose amount exceeds a threshold, tiered by severity.
- * Thresholds come from fraud.rules.high-value and are in ZAR.
+ * Thresholds come from fraud.rules.high-value, per currency.
+ * Doesn't fire for a currency without thresholds - UnsupportedCurrencyRule flags those.
  */
-@Rule(name = "HighValueTransactionRule", description = "Flags transactions above a ZAR value threshold")
+@Rule(name = "HighValueTransactionRule", description = "Flags transactions above a value threshold for their currency")
 @RequiredArgsConstructor
 public class HighValueTransactionRule implements FraudRule {
 
@@ -24,13 +25,15 @@ public class HighValueTransactionRule implements FraudRule {
 
     @Condition
     public boolean isHighValue(@Fact("transaction") TransactionEvent transaction) {
-        return transaction.amount().compareTo(config.mediumThreshold()) >= 0;
+        FraudRuleProperties.HighValue.Tiers tiers = config.thresholds().get(transaction.currency());
+        return tiers != null && transaction.amount().compareTo(tiers.mediumThreshold()) >= 0;
     }
 
     @Action
     public void flag(@Fact("transaction") TransactionEvent transaction,
                       @Fact("fraudResult") FraudCheckResult result) {
-        Severity severity = transaction.amount().compareTo(config.highThreshold()) >= 0
+        FraudRuleProperties.HighValue.Tiers tiers = config.thresholds().get(transaction.currency());
+        Severity severity = transaction.amount().compareTo(tiers.highThreshold()) >= 0
                 ? Severity.HIGH
                 : Severity.MEDIUM;
 
@@ -40,7 +43,7 @@ public class HighValueTransactionRule implements FraudRule {
                 "Transaction amount %s %s exceeds the %s threshold".formatted(
                         transaction.currency(),
                         transaction.amount(),
-                        severity == Severity.HIGH ? config.highThreshold() : config.mediumThreshold()
+                        severity == Severity.HIGH ? tiers.highThreshold() : tiers.mediumThreshold()
                 )
         ));
     }

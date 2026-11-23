@@ -14,6 +14,7 @@ import za.co.winnaar.fraudengine.rule.FraudRule;
 import za.co.winnaar.fraudengine.rule.HighValueTransactionRule;
 import za.co.winnaar.fraudengine.rule.OddHourTransactionRule;
 import za.co.winnaar.fraudengine.rule.RoundNumberStructuringRule;
+import za.co.winnaar.fraudengine.rule.UnsupportedCurrencyRule;
 import za.co.winnaar.fraudengine.rule.VelocityCheckRule;
 
 import java.util.List;
@@ -50,6 +51,13 @@ public class RulesEngineConfig {
     @ConditionalOnProperty(prefix = "fraud.rules.velocity", name = "enabled", havingValue = "true", matchIfMissing = true)
     public VelocityCheckRule velocityCheckRule(FraudRuleProperties properties) {
         return new VelocityCheckRule(properties.velocity());
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "fraud.rules.unsupported-currency", name = "enabled", havingValue = "true", matchIfMissing = true)
+    public UnsupportedCurrencyRule unsupportedCurrencyRule(FraudRuleProperties properties) {
+        // Supported currencies are the ones with high-value thresholds
+        return new UnsupportedCurrencyRule(properties.highValue());
     }
 
     @Bean

@@ -37,28 +37,39 @@ springdoc:
     path: /swagger-ui.html
 
 # Set enabled: false to switch a rule off - values can be overridden per environment,
-# e.g. FRAUD_RULES_HIGHVALUE_MEDIUMTHRESHOLD=75000
+# e.g. FRAUD_RULES_VELOCITY_MAXTRANSACTIONS=10
 fraud:
   rules:
+    # Currencies listed here are the supported ones - anything else gets UNSUPPORTED_CURRENCY
     high-value:
       enabled: true
-      medium-threshold: 50000.00
-      high-threshold: 150000.00
+      thresholds:
+        ZAR:
+          medium-threshold: 50000.00
+          high-threshold: 150000.00
+        USD:
+          medium-threshold: 2800.00
+          high-threshold: 8500.00
     odd-hour:
       enabled: true
       zone: Africa/Johannesburg
       window-start: "02:00"
       window-end: "05:00"
+    # ZAR only - the reporting threshold is a South African one
     structuring:
       enabled: true
-      threshold: 24999.99
-      # Amounts within this margin below the threshold are considered suspicious -
-      # wide enough to catch "just under" behaviour without flagging every mid-range transaction
-      margin: 3000.00
+      thresholds:
+        ZAR:
+          threshold: 24999.99
+          # Amounts within this margin below the threshold are considered suspicious -
+          # wide enough to catch "just under" behaviour without flagging every mid-range transaction
+          margin: 3000.00
     velocity:
       enabled: true
       max-transactions: 5
       window: 10m
+    unsupported-currency:
+      enabled: true
 
 logging:
   level:

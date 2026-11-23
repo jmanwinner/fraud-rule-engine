@@ -201,14 +201,21 @@ hand-craft a payload for a specific rule.
 
 ## Fraud rules
 
-Four rules currently ship with the engine, covering four independent detection strategies:
+Four rules currently ship with the engine, covering four independent detection strategies,
+plus one that flags currencies the engine has no thresholds for:
 
 | Rule                          | Trigger                                                                              | Severity          |
 |--------------------------------|--------------------------------------------------------------------------------------|--------------------|
-| `HighValueTransactionRule`       | Amount ≥ R50,000 (`MEDIUM`), ≥ R150,000 (`HIGH`)                                     | MEDIUM / HIGH        |
+| `HighValueTransactionRule`       | Amount ≥ R50,000 (`MEDIUM`), ≥ R150,000 (`HIGH`) - USD has its own thresholds        | MEDIUM / HIGH        |
 | `OddHourTransactionRule`          | Transaction occurs between 02:00-05:00 SAST                                          | LOW                    |
-| `RoundNumberStructuringRule`        | Amount falls between R21,999.99–R24,999.99, a classic "structuring" evasion pattern  | MEDIUM               |
+| `RoundNumberStructuringRule`        | ZAR amount falls between R21,999.99–R24,999.99, a classic "structuring" evasion pattern | MEDIUM            |
 | `VelocityCheckRule`                  | Customer has more than 5 transactions in a rolling 10-minute window                  | HIGH                    |
+| `UnsupportedCurrencyRule`            | Currency has no thresholds configured (e.g. EUR)                                     | LOW                     |
+
+**Currency:** amount thresholds are configured per currency (ZAR and USD). A transaction in
+any other currency isn't compared against rand limits - the amount rules skip it and it gets
+an `UNSUPPORTED_CURRENCY` flag instead, so it doesn't pass through as clean. The structuring
+rule is ZAR only, since the reporting threshold is a South African one.
 
 A transaction can trigger multiple rules simultaneously - all matching rules fire, not just
 the first one, so `flags` in the response may contain more than one entry.
@@ -216,7 +223,7 @@ the first one, so `flags` in the response may contain more than one entry.
 **Not implemented (documented here as a known extension point):**
 
 - *Category-scoped rule sets* - every transaction is currently evaluated against the same
-  four rules regardless of its `category` field.
+  rules regardless of its `category` field.
 
 ## Configuring rules
 
@@ -228,8 +235,13 @@ fraud:
   rules:
     high-value:
       enabled: true
-      medium-threshold: 50000.00
-      high-threshold: 150000.00
+      thresholds:
+        ZAR:
+          medium-threshold: 50000.00
+          high-threshold: 150000.00
+        USD:
+          medium-threshold: 2800.00
+          high-threshold: 8500.00
     odd-hour:
       enabled: true
       zone: Africa/Johannesburg
@@ -237,17 +249,21 @@ fraud:
       window-end: "05:00"
     structuring:
       enabled: true
-      threshold: 24999.99
-      margin: 3000.00
+      thresholds:
+        ZAR:
+          threshold: 24999.99
+          margin: 3000.00
     velocity:
       enabled: true
       max-transactions: 5
       window: 10m
+    unsupported-currency:
+      enabled: true
 ```
 
 To disable a rule, set `enabled: false` - a disabled rule isn't registered with the engine.
 Any value can be overridden per environment without a rebuild, e.g.
-`FRAUD_RULES_HIGHVALUE_MEDIUMTHRESHOLD=75000` or `FRAUD_RULES_VELOCITY_ENABLED=false`.
+`FRAUD_RULES_VELOCITY_MAXTRANSACTIONS=10` or `FRAUD_RULES_VELOCITY_ENABLED=false`.
 
 To add a new rule, write a class in the `rule` package that implements `FraudRule` and uses
 the Easy Rules `@Condition`/`@Action` pattern, add its settings to `FraudRuleProperties`, and
@@ -255,25 +271,28 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 19 tests, all passing.**
+**Automated tests: 24 tests, all passing.**
 
 ```bash
 mvn test
 ```
 
-**Unit tests** (one class per rule, 14 tests total) - fast, no Spring context, no database.
+**Unit tests** (one class per rule, 19 tests total) - fast, no Spring context, no database.
 Each constructs `Facts` directly and fires a real Easy Rules `DefaultRulesEngine` against a
 single rule in isolation:
 
-- `HighValueTransactionRuleTest` - threshold boundaries (below/at/above medium and high)
+- `HighValueTransactionRuleTest` - threshold boundaries (below/at/above medium and high),
+  USD thresholds, and a currency without thresholds not firing
 - `VelocityCheckRuleTest` - threshold boundary, plus a defensive case proving the rule
   fails safe (doesn't flag) if the service layer ever fails to inject the
   `recentTransactionCount` fact
 - `OddHourTransactionRuleTest` - window boundaries, including the UTC/SAST offset
-- `RoundNumberStructuringRuleTest` - margin boundaries around the set threshold
+- `RoundNumberStructuringRuleTest` - margin boundaries around the set threshold, and a
+  currency without a threshold not firing
+- `UnsupportedCurrencyRuleTest` - ZAR/USD not flagged, EUR flagged LOW
 
 **Config test** (`RulesEngineConfigTest`, 2 tests) - loads the real `application.yml` into a
-minimal Spring context (no database) and checks all four rules are registered, and that a
+minimal Spring context (no database) and checks all the rules are registered, and that a
 disabled rule isn't.
 
 **Integration test** (`FraudRuleEngineIntegrationTest`, 3 tests) - exercises the full stack

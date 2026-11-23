@@ -23,14 +23,15 @@ class RulesEngineConfigTest {
             .withUserConfiguration(RulesEngineConfig.class);
 
     @Test
-    void shippedConfig_registersAllFourRules() {
+    void shippedConfig_registersAllRules() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(ruleNames(context.getBean(Rules.class))).containsExactlyInAnyOrder(
                     "HighValueTransactionRule",
                     "OddHourTransactionRule",
                     "RoundNumberStructuringRule",
-                    "VelocityCheckRule");
+                    "VelocityCheckRule",
+                    "UnsupportedCurrencyRule");
         });
     }
 
@@ -38,7 +39,7 @@ class RulesEngineConfigTest {
     void disabledRule_isNotRegistered() {
         runner.withPropertyValues("fraud.rules.velocity.enabled=false")
                 .run(context -> assertThat(ruleNames(context.getBean(Rules.class)))
-                        .hasSize(3)
+                        .hasSize(4)
                         .doesNotContain("VelocityCheckRule"));
     }
 
