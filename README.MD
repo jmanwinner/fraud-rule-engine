@@ -165,7 +165,7 @@ the configured rule set and returns the outcome.
 ```
 
 Other responses: `400` (payload failed validation), `409` (an event with this `eventId` was
-already processed).
+already processed), `500` (unexpected error - generic message only, details are logged).
 
 ### `GET /api/v1/transaction-events/{eventId}`
 
@@ -271,7 +271,7 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 25 tests, all passing.**
+**Automated tests: 27 tests, all passing.**
 
 ```bash
 mvn test
@@ -295,8 +295,9 @@ single rule in isolation:
 minimal Spring context (no database) and checks all the rules are registered, and that a
 disabled rule isn't.
 
-**Controller test** (`TransactionEventControllerTest`, 1 test) - `@WebMvcTest` with the service
-mocked (no database or Docker), checks that a page size above 100 is capped to 100.
+**Controller test** (`TransactionEventControllerTest`, 3 tests) - `@WebMvcTest` with the service
+mocked (no database or Docker), checks that a page size above 100 is capped to 100, and that
+unexpected errors return a generic 500 while client errors (bad UUID) still return 400.
 
 **Integration test** (`FraudRuleEngineIntegrationTest`, 3 tests) - exercises the full stack
 end-to-end: submit → evaluate → persist → retrieve, plus the two error paths a client is
