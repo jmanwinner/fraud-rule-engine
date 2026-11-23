@@ -1,5 +1,6 @@
 package za.co.winnaar.fraudengine.rule;
 
+import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.model.Severity;
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OddHourTransactionRuleTest {
 
     private final RulesEngine rulesEngine = new DefaultRulesEngine();
-    private final Rules rules = new Rules(new OddHourTransactionRule());
+    private final Rules rules = new Rules(new OddHourTransactionRule(
+            new FraudRuleProperties.OddHour(true, ZoneId.of("Africa/Johannesburg"), LocalTime.of(2, 0), LocalTime.of(5, 0)))));
 
     @Test
     void insideWindow_isFlaggedLow() {

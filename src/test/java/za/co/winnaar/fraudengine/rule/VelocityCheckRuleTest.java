@@ -1,5 +1,6 @@
 package za.co.winnaar.fraudengine.rule;
 
+import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.model.Severity;
@@ -10,6 +11,7 @@ import org.jeasy.rules.core.DefaultRulesEngine;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -23,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class VelocityCheckRuleTest {
 
     private final RulesEngine rulesEngine = new DefaultRulesEngine();
-    private final Rules rules = new Rules(new VelocityCheckRule());
+    private final Rules rules = new Rules(new VelocityCheckRule(
+            new FraudRuleProperties.Velocity(true, 5, Duration.ofMinutes(10))));
 
     @Test
     void atOrBelowThreshold_isNotFlagged() {

@@ -220,26 +220,42 @@ the first one, so `flags` in the response may contain more than one entry.
 
 ## Configuring rules
 
-Rules are registered via a plain list of fully-qualified class names in `application.yml`,
-not hardcoded in `RulesEngineConfig`:
+Each rule has its own block under `fraud.rules` in `application.yml`, with an `enabled` flag
+and its thresholds - nothing is hardcoded in the rule classes:
 
 ```yaml
 fraud:
   rules:
-    - za.co.winnaar.fraudengine.rule.HighValueTransactionRule
-    - za.co.winnaar.fraudengine.rule.OddHourTransactionRule
-    - za.co.winnaar.fraudengine.rule.RoundNumberStructuringRule
-    - za.co.winnaar.fraudengine.rule.VelocityCheckRule
+    high-value:
+      enabled: true
+      medium-threshold: 50000.00
+      high-threshold: 150000.00
+    odd-hour:
+      enabled: true
+      zone: Africa/Johannesburg
+      window-start: "02:00"
+      window-end: "05:00"
+    structuring:
+      enabled: true
+      threshold: 24999.99
+      margin: 3000.00
+    velocity:
+      enabled: true
+      max-transactions: 5
+      window: 10m
 ```
 
-`RulesEngineConfig` reflectively instantiates and registers each listed class at startup.
-To disable a rule, remove (or comment out) its line - no code change or redeploy of rule
-logic needed. To add a new rule, write a class in the `rule` package implementing the Easy
-Rules `@Condition`/`@Action` pattern and add its fully-qualified name to the list.
+To disable a rule, set `enabled: false` - a disabled rule isn't registered with the engine.
+Any value can be overridden per environment without a rebuild, e.g.
+`FRAUD_RULES_HIGHVALUE_MEDIUMTHRESHOLD=75000` or `FRAUD_RULES_VELOCITY_ENABLED=false`.
+
+To add a new rule, write a class in the `rule` package that implements `FraudRule` and uses
+the Easy Rules `@Condition`/`@Action` pattern, add its settings to `FraudRuleProperties`, and
+add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 17 tests, all passing.**
+**Automated tests: 19 tests, all passing.**
 
 ```bash
 mvn test
@@ -255,6 +271,10 @@ single rule in isolation:
   `recentTransactionCount` fact
 - `OddHourTransactionRuleTest` - window boundaries, including the UTC/SAST offset
 - `RoundNumberStructuringRuleTest` - margin boundaries around the set threshold
+
+**Config test** (`RulesEngineConfigTest`, 2 tests) - loads the real `application.yml` into a
+minimal Spring context (no database) and checks all four rules are registered, and that a
+disabled rule isn't.
 
 **Integration test** (`FraudRuleEngineIntegrationTest`, 3 tests) - exercises the full stack
 end-to-end: submit → evaluate → persist → retrieve, plus the two error paths a client is
@@ -312,5 +332,6 @@ src/main/resources/
 
 src/test/java/za/co/winnaar/fraudengine/
 ├── FraudRuleEngineIntegrationTest.java
+├── config/ - RulesEngineConfigTest
 └── rule/ - one unit test class per rule
 ```

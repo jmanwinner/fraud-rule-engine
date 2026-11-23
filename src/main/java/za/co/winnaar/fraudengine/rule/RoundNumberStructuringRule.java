@@ -1,9 +1,11 @@
 package za.co.winnaar.fraudengine.rule;
 
+import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.model.FraudFlag;
 import za.co.winnaar.fraudengine.model.Severity;
+import lombok.RequiredArgsConstructor;
 import org.jeasy.rules.annotation.Action;
 import org.jeasy.rules.annotation.Condition;
 import org.jeasy.rules.annotation.Fact;
@@ -13,26 +15,20 @@ import org.jeasy.rules.annotation.Rule;
 import java.math.BigDecimal;
 
 /**
- * Flags transactions just under threshold (R24,999.99),
+ * Flags transactions just under the fraud.rules.structuring threshold (default R24,999.99),
  * Self‑contained: checks only the event amount.
  */
 
 @Rule(name = "RoundNumberStructuringRule", description = "Flags amounts just under the reporting threshold")
-public class RoundNumberStructuringRule {
+@RequiredArgsConstructor
+public class RoundNumberStructuringRule implements FraudRule {
 
-    public static final BigDecimal STRUCTURING_THRESHOLD = new BigDecimal("24999.99");
-
-    // Amounts within this margin below the threshold are considered suspicious -
-    // wide enough to catch "just under" behaviour without flagging every
-    // mid-range transaction.
-    public static final BigDecimal STRUCTURING_MARGIN = new BigDecimal("3000.00");
-
-    private static final BigDecimal LOWER_BOUND = STRUCTURING_THRESHOLD.subtract(STRUCTURING_MARGIN);
+    private final FraudRuleProperties.Structuring config;
 
     @Condition
     public boolean isNearStructuringThreshold(@Fact("transaction") TransactionEvent transaction) {
         BigDecimal amount = transaction.amount();
-        return amount.compareTo(LOWER_BOUND) >= 0 && amount.compareTo(STRUCTURING_THRESHOLD) <= 0;
+        return amount.compareTo(config.lowerBound()) >= 0 && amount.compareTo(config.threshold()) <= 0;
     }
 
     @Action
@@ -43,7 +39,7 @@ public class RoundNumberStructuringRule {
                 Severity.MEDIUM,
                 "Transaction amount %s %s falls just under the reporting threshold of %s %s"
                         .formatted(transaction.currency(), transaction.amount(),
-                                transaction.currency(), STRUCTURING_THRESHOLD)
+                                transaction.currency(), config.threshold())
         ));
     }
 

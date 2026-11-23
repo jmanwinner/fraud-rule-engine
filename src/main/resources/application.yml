@@ -36,12 +36,29 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+# Set enabled: false to switch a rule off - values can be overridden per environment,
+# e.g. FRAUD_RULES_HIGHVALUE_MEDIUMTHRESHOLD=75000
 fraud:
   rules:
-    - za.co.winnaar.fraudengine.rule.HighValueTransactionRule
-    - za.co.winnaar.fraudengine.rule.OddHourTransactionRule
-    - za.co.winnaar.fraudengine.rule.RoundNumberStructuringRule
-    - za.co.winnaar.fraudengine.rule.VelocityCheckRule
+    high-value:
+      enabled: true
+      medium-threshold: 50000.00
+      high-threshold: 150000.00
+    odd-hour:
+      enabled: true
+      zone: Africa/Johannesburg
+      window-start: "02:00"
+      window-end: "05:00"
+    structuring:
+      enabled: true
+      threshold: 24999.99
+      # Amounts within this margin below the threshold are considered suspicious -
+      # wide enough to catch "just under" behaviour without flagging every mid-range transaction
+      margin: 3000.00
+    velocity:
+      enabled: true
+      max-transactions: 5
+      window: 10m
 
 logging:
   level:

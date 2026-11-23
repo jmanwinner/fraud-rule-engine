@@ -1,5 +1,6 @@
 package za.co.winnaar.fraudengine.rule;
 
+import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.model.Severity;
@@ -23,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RoundNumberStructuringRuleTest {
 
     private final RulesEngine rulesEngine = new DefaultRulesEngine();
-    private final Rules rules = new Rules(new RoundNumberStructuringRule());
+    private final Rules rules = new Rules(new RoundNumberStructuringRule(
+            new FraudRuleProperties.Structuring(true, new BigDecimal("24999.99"), new BigDecimal("3000.00"))));
 
     @Test
     void belowMargin_isNotFlagged() {

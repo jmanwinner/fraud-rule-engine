@@ -8,6 +8,7 @@ import org.jeasy.rules.api.RulesEngine;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudAlert;
@@ -16,7 +17,6 @@ import za.co.winnaar.fraudengine.model.TransactionEventRecord;
 import za.co.winnaar.fraudengine.repository.TransactionEventRepository;
 import za.co.winnaar.fraudengine.exception.FraudAlertNotFoundException;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -32,12 +32,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FraudEvaluationService {
 
-    private static final Duration VELOCITY_WINDOW = Duration.ofMinutes(10);
-
     private final FraudAlertRepository fraudAlertRepository;
     private final TransactionEventRepository transactionEventRepository;
     private final RulesEngine rulesEngine;
     private final Rules fraudRules;
+    private final FraudRuleProperties ruleProperties;
 
     public FraudCheckResult evaluate(TransactionEvent event) {
         long startedAt = System.nanoTime();
@@ -87,7 +86,7 @@ public class FraudEvaluationService {
     }
 
     private long countRecentTransactions(TransactionEvent event) {
-        Instant windowStart = event.timestamp().minus(VELOCITY_WINDOW);
+        Instant windowStart = event.timestamp().minus(ruleProperties.velocity().window());
         return transactionEventRepository.countByCustomerIdAndOccurredAtGreaterThanEqual(
                 event.customerId(), windowStart);
     }
