@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * End-to-end coverage of the core flow: submitEvent -> evaluate -> persist -> retrieve,
  * plus the two error paths a client is most likely to hit (invalid payload,
- * duplicate submission).
+ * duplicate submission), and the velocity check counting through Redis.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -38,11 +39,17 @@ class FraudRuleEngineIntegrationTest {
             .withUsername("fraud_engine")
             .withPassword("fraud_engine");
 
+    @Container
+    static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine")
+            .withExposedPorts(6379);
+
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.data.redis.host", redis::getHost);
+        registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
     }
 
     @LocalServerPort
@@ -119,6 +126,27 @@ class FraudRuleEngineIntegrationTest {
         ResponseEntity<String> second = restTemplate.postForEntity(
                 url("/api/v1/transaction-events"), jsonRequest(payload), String.class);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void sixthEventInWindow_isFlaggedByVelocityCheck() {
+        // Threshold is more than 5 in 10 minutes - the first 5 pass, the 6th trips it
+        UUID customerId = UUID.randomUUID();
+        FraudCheckResponse last = null;
+        for (int i = 1; i <= 6; i++) {
+            ResponseEntity<FraudCheckResponse> response = restTemplate.postForEntity(
+                    url("/api/v1/transaction-events"),
+                    jsonRequest(highValuePayload(UUID.randomUUID(), customerId)),
+                    FraudCheckResponse.class);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            last = response.getBody();
+
+            if (i == 5) {
+                assertThat(last.flags()).noneMatch(flag -> flag.ruleName().equals("VELOCITY_CHECK"));
+            }
+        }
+
+        assertThat(last.flags()).anyMatch(flag -> flag.ruleName().equals("VELOCITY_CHECK"));
     }
 
     @Test

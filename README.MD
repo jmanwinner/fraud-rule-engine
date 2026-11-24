@@ -36,7 +36,7 @@ TransactionEventController  (validates the incoming payload)
 FraudEvaluationService
         |-- persists the raw event to transaction_events (always, regardless of outcome)
         |-- assembles Facts (the event + any historical lookups a rule needs,
-        |   e.g. recent transaction count for the velocity check)
+        |   e.g. recent transaction count for the velocity check, from Redis)
         |-- fires the Easy Rules engine against the configured rule set
         |-- if any rule matched, persists a FraudAlert to fraud_alerts
         v
@@ -55,6 +55,7 @@ endpoints query.
 | Language / runtime     | Java 21                                    |
 | Framework              | Spring Boot 3.1.4 (Web, Data JPA, Validation, Actuator) |
 | Database                | PostgreSQL 16                              |
+| Velocity counts         | Redis 7 (sorted set per customer, falls back to Postgres) |
 | Schema migrations       | Flyway                                      |
 | Rule engine              | [Easy Rules](https://github.com/j-easy/easy-rules) (`easy-rules-core`) |
 | API documentation         | springdoc-openapi (Swagger UI)              |
@@ -69,6 +70,7 @@ endpoints query.
   - JDK 21
   - Maven 3.9+
   - A local PostgreSQL 16 instance
+  - Redis 7 (optional - without it the velocity check falls back to Postgres)
 
 ## Running the service
 
@@ -118,6 +120,8 @@ docker compose down -v
 | `DB_NAME`           | `fraud_engine`     | Database name                       |
 | `DB_USERNAME`        | `fraud_engine`      | Database user                         |
 | `DB_PASSWORD`         | `fraud_engine`       | Database password                       |
+| `REDIS_HOST`           | `localhost`           | Redis host                                |
+| `REDIS_PORT`           | `6379`                | Redis port                                |
 | `SERVER_PORT`          | `8080`                | Port the API listens on                   |
 
 ## API reference
@@ -273,7 +277,7 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 28 tests, all passing.**
+**Automated tests: 30 tests, all passing.**
 
 ```bash
 mvn test
@@ -301,11 +305,14 @@ disabled rule isn't.
 mocked (no database or Docker), checks that a page size above 100 is capped to 100, and that
 unexpected errors return a generic 500 while client errors (bad UUID) still return 400.
 
-**Integration test** (`FraudRuleEngineIntegrationTest`, 4 tests) - exercises the full stack
+**Service test** (`VelocityCounterTest`, 1 test) - checks the velocity count falls back to
+the database when Redis is down.
+
+**Integration test** (`FraudRuleEngineIntegrationTest`, 5 tests) - exercises the full stack
 end-to-end: submit → evaluate → persist → retrieve, plus the two error paths a client is
-most likely to hit (invalid payload, duplicate submission), and that the health, liveness
-and readiness endpoints are up. Uses Testcontainers to spin up a
-real, throwaway Postgres 16 container per run, so it genuinely exercises the Flyway
+most likely to hit (invalid payload, duplicate submission), the velocity check through
+Redis, and that the health, liveness and readiness endpoints are up. Uses Testcontainers to spin up a
+real, throwaway Postgres 16 and Redis 7 container per run, so it genuinely exercises the Flyway
 migrations and JSONB persistence - not a simplified in-memory substitute.
 
 **Requires Docker running locally** (the integration test only - unit tests need nothing
@@ -335,10 +342,9 @@ A few choices worth calling out, since they were deliberate trade-offs rather th
   categorized transaction events" - a message queue (Kafka, etc.) is a natural production
   evolution,
   The assessment uses REST endpoint to demo, and test end-to-end.
-- **Velocity check caching.** In production, an in‑memory or Redis‑backed counter would be
-  far more efficient than querying Postgres on every request.
-  For the assessment, however, Postgres was chosen as the simplest option: it’s
-  already required for persistence.
+- **Velocity counts in Redis.** Instead of a `COUNT` query on `transaction_events` for every
+  event, `VelocityCounter` keeps a Redis sorted set per customer and trims it to the window.
+  If Redis is down it falls back to the Postgres count. Postgres stays the source of truth.
 
 ## Project structure
 
@@ -352,7 +358,7 @@ src/main/java/za/co/winnaar/fraudengine/
 ├── exception/  - GlobalExceptionHandler and custom exceptions
 ├── repository/ - Spring Data JPA repositories
 ├── rule/       - Easy Rules rule classes
-└── service/    - FraudEvaluationService (orchestration)
+└── service/    - FraudEvaluationService (orchestration), VelocityCounter (Redis)
 
 src/main/resources/
 ├── application.yml

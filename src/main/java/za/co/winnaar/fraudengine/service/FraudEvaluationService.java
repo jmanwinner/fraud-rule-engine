@@ -18,7 +18,6 @@ import za.co.winnaar.fraudengine.model.TransactionEventRecord;
 import za.co.winnaar.fraudengine.repository.TransactionEventRepository;
 import za.co.winnaar.fraudengine.exception.FraudAlertNotFoundException;
 
-import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -38,6 +37,7 @@ public class FraudEvaluationService {
     private final RulesEngine rulesEngine;
     private final Rules fraudRules;
     private final FraudRuleProperties ruleProperties;
+    private final VelocityCounter velocityCounter;
 
     // Event and alert are saved together or not at all - otherwise a failed alert save leaves the
     // event behind, and the client's retry gets rejected as a duplicate with no alert ever stored
@@ -53,7 +53,8 @@ public class FraudEvaluationService {
         Facts facts = new Facts();
         facts.put("transaction", event);
         facts.put("fraudResult", result);
-        facts.put("recentTransactionCount", countRecentTransactions(event));
+        facts.put("recentTransactionCount",
+                velocityCounter.recordAndCount(event, ruleProperties.velocity().window()));
 
         rulesEngine.fire(fraudRules, facts);
 
@@ -88,12 +89,6 @@ public class FraudEvaluationService {
         );
         // Flush now so a duplicate eventId fails here (409) and not only at commit, after the rules ran
         transactionEventRepository.saveAndFlush(record);
-    }
-
-    private long countRecentTransactions(TransactionEvent event) {
-        Instant windowStart = event.timestamp().minus(ruleProperties.velocity().window());
-        return transactionEventRepository.countByCustomerIdAndOccurredAtGreaterThanEqual(
-                event.customerId(), windowStart);
     }
 
     private void persist(TransactionEvent event, FraudCheckResult result) {

@@ -24,6 +24,11 @@ spring:
     time-zone: Africa/Johannesburg
 
   data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Short - if Redis is slow rather fall back to the database than hang the request
+      timeout: 500ms
     web:
       pageable:
         # Requests for a bigger page are capped to this - stops ?size=1000000 pulling a customer's whole history

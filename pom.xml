@@ -57,6 +57,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Redis - velocity counts per customer, instead of a COUNT query per event -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
         <!-- Runs versioned SQL migrations in db/migration on startup -->
         <dependency>
             <groupId>org.flywaydb</groupId>

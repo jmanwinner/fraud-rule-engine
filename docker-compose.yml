@@ -16,18 +16,28 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: fraud-engine-redis
+    ports:
+      - "6379:6379"
+
   app:
     build: .
     container_name: fraud-engine-app
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: fraud_engine
       DB_USERNAME: fraud_engine
       DB_PASSWORD: fraud_engine
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       SERVER_PORT: 8080
     ports:
       - "8080:8080"
