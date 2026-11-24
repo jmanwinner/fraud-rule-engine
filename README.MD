@@ -328,6 +328,9 @@ A few choices worth calling out, since they were deliberate trade-offs rather th
   (velocity check) need every transaction,
   not just flagged ones. Persisting only flagged events would make those rules impossible to
   implement correctly.
+- **One transaction per evaluation.** The raw event and its alert are saved together or not at
+  all. If saving the alert fails, the event is rolled back too, so the client can safely retry
+  with the same `eventId` instead of getting a `409` for an event that never got its alert.
 - **Synchronous evaluation over an event queue.** The brief describes "processing
   categorized transaction events" - a message queue (Kafka, etc.) is a natural production
   evolution,

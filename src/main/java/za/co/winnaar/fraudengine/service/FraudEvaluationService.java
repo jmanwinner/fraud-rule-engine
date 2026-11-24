@@ -8,6 +8,7 @@ import org.jeasy.rules.api.RulesEngine;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
@@ -38,6 +39,9 @@ public class FraudEvaluationService {
     private final Rules fraudRules;
     private final FraudRuleProperties ruleProperties;
 
+    // Event and alert are saved together or not at all - otherwise a failed alert save leaves the
+    // event behind, and the client's retry gets rejected as a duplicate with no alert ever stored
+    @Transactional
     public FraudCheckResult evaluate(TransactionEvent event) {
         long startedAt = System.nanoTime();
         log.info("Evaluating transaction event {} for customer {}", event.eventId(), event.customerId());
@@ -82,7 +86,8 @@ public class FraudEvaluationService {
                 event.currency(),
                 event.timestamp()
         );
-        transactionEventRepository.save(record);
+        // Flush now so a duplicate eventId fails here (409) and not only at commit, after the rules ran
+        transactionEventRepository.saveAndFlush(record);
     }
 
     private long countRecentTransactions(TransactionEvent event) {
