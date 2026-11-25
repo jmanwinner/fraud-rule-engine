@@ -106,11 +106,14 @@ public class FraudEvaluationService {
     }
 
     public FraudAlert getByEventId(UUID eventId) {
+        log.info("Retrieving fraud alert for event {}", eventId);
         return fraudAlertRepository.findByEventId(eventId)
                 .orElseThrow(() -> new FraudAlertNotFoundException(eventId));
     }
 
     public Page<FraudAlert> getByCustomerId(UUID customerId, Pageable pageable) {
+        log.info("Retrieving fraud alerts for customer {} (page {}, size {})",
+                customerId, pageable.getPageNumber(), pageable.getPageSize());
         return fraudAlertRepository.findByCustomerId(customerId, pageable);
     }
 }

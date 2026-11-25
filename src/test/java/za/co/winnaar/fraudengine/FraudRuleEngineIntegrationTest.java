@@ -2,8 +2,10 @@ package za.co.winnaar.fraudengine;
 
 import za.co.winnaar.fraudengine.controller.FraudAlertResponse;
 import za.co.winnaar.fraudengine.controller.FraudCheckResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -12,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.support.BasicAuthenticationInterceptor;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -20,6 +23,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,6 +61,18 @@ class FraudRuleEngineIntegrationTest {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @Value("${spring.security.user.name}")
+    private String apiUsername;
+
+    @Value("${spring.security.user.password}")
+    private String apiPassword;
+
+    @BeforeEach
+    void authenticateRequests() {
+        restTemplate.getRestTemplate().setInterceptors(
+                List.of(new BasicAuthenticationInterceptor(apiUsername, apiPassword)));
+    }
 
     @Test
     void submittingHighValueEvent_isFlaggedPersistedAndRetrievable() {

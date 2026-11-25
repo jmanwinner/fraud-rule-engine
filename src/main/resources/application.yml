@@ -2,6 +2,12 @@ spring:
   application:
     name: fraud-rule-engine
 
+  security:
+    user:
+      # Local defaults - set API_USERNAME / API_PASSWORD in any real environment
+      name: ${API_USERNAME:admin}
+      password: ${API_PASSWORD:admin}
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:fraud_engine}
     username: ${DB_USERNAME:fraud_engine}
@@ -61,11 +67,11 @@ fraud:
       enabled: true
       thresholds:
         ZAR:
-          medium-threshold: 50000.00
-          high-threshold: 150000.00
+          medium-threshold: "50000.00"
+          high-threshold: "150000.00"
         USD:
-          medium-threshold: 2800.00
-          high-threshold: 8500.00
+          medium-threshold: "2800.00"
+          high-threshold: "8500.00"
     odd-hour:
       enabled: true
       zone: Africa/Johannesburg
@@ -76,10 +82,10 @@ fraud:
       enabled: true
       thresholds:
         ZAR:
-          threshold: 24999.99
+          threshold: "24999.99"
           # Amounts within this margin below the threshold are considered suspicious -
           # wide enough to catch "just under" behaviour without flagging every mid-range transaction
-          margin: 3000.00
+          margin: "3000.00"
     velocity:
       enabled: true
       max-transactions: 5

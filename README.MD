@@ -14,6 +14,7 @@ retrieval via a REST API.
 - [Running the service](#running-the-service)
   - [Option A: Docker Compose (recommended)](#option-a-docker-compose-recommended)
   - [Option B: Run locally with Maven](#option-b-run-locally-with-maven)
+- [Security](#security)
 - [API reference](#api-reference)
 - [Sample events](#sample-events)
 - [Fraud rules](#fraud-rules)
@@ -59,6 +60,7 @@ endpoints query.
 | Schema migrations       | Flyway                                      |
 | Rule engine              | [Easy Rules](https://github.com/j-easy/easy-rules) (`easy-rules-core`) |
 | API documentation         | springdoc-openapi (Swagger UI)              |
+| Security                  | Spring Security, HTTP Basic                 |
 | Containerization           | Docker, Docker Compose (multi-stage build)  |
 | Testing                     | JUnit 5, AssertJ, Testcontainers (real Postgres for integration tests) |
 
@@ -84,7 +86,7 @@ docker compose up --build
 ```
 
 The API will be available at `http://localhost:8080`.
-Swagger UI: `http://localhost:8080/swagger-ui.html`
+Swagger UI: `http://localhost:8080/swagger-ui.html` (log in with the API credentials)
 Health: `http://localhost:8080/actuator/health` (probes at `/actuator/health/liveness` and
 `/actuator/health/readiness`)
 
@@ -122,12 +124,29 @@ docker compose down -v
 | `DB_PASSWORD`         | `fraud_engine`       | Database password                       |
 | `REDIS_HOST`           | `localhost`           | Redis host                                |
 | `REDIS_PORT`           | `6379`                | Redis port                                |
+| `API_USERNAME`         | `admin`               | API user (HTTP Basic)                     |
+| `API_PASSWORD`         | `admin`               | API password (HTTP Basic)                 |
 | `SERVER_PORT`          | `8080`                | Port the API listens on                   |
+
+## Security
+
+All `/api/**` endpoints and Swagger UI need HTTP Basic credentials (`API_USERNAME` /
+`API_PASSWORD`), otherwise they return `401`. Only the health probes stay open.
+
+```bash
+curl -u admin:admin \
+  http://localhost:8080/api/v1/transaction-events/customers/a1c9e8b0-1234-4abc-9def-0987654321ab
+```
+
+Basic auth keeps the assessment easy to run. In production these are service-to-service
+APIs, so I'd secure them with mutual TLS (client certificates via keystore/truststore) at the
+gateway or in the service, with Keycloak for anything user-facing.
 
 ## API reference
 
 Full interactive documentation is available via Swagger UI once the service is running, at
-`/swagger-ui.html`. Summary below.
+`/swagger-ui.html` (same credentials as the API - see [Security](#security)).
+Summary below.
 
 ### `POST /api/v1/transaction-events`
 
@@ -277,7 +296,7 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 30 tests, all passing.**
+**Automated tests: 31 tests, all passing.**
 
 ```bash
 mvn test
@@ -301,9 +320,10 @@ single rule in isolation:
 minimal Spring context (no database) and checks all the rules are registered, and that a
 disabled rule isn't.
 
-**Controller test** (`TransactionEventControllerTest`, 3 tests) - `@WebMvcTest` with the service
-mocked (no database or Docker), checks that a page size above 100 is capped to 100, and that
-unexpected errors return a generic 500 while client errors (bad UUID) still return 400.
+**Controller test** (`TransactionEventControllerTest`, 4 tests) - `@WebMvcTest` with the service
+mocked (no database or Docker), checks that a page size above 100 is capped to 100, that
+unexpected errors return a generic 500 while client errors (bad UUID) still return 400, and
+that a request without credentials gets a 401.
 
 **Service test** (`VelocityCounterTest`, 1 test) - checks the velocity count falls back to
 the database when Redis is down.
