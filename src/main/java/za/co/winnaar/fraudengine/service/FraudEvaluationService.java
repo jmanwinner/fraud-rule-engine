@@ -53,9 +53,11 @@ public class FraudEvaluationService {
         Facts facts = new Facts();
         facts.put("transaction", event);
         facts.put("fraudResult", result);
-        facts.put("recentTransactionCount",
-                velocityCounter.recordAndCount(event, ruleProperties.velocity().window()));
-
+        // Only hit Redis/the DB for the count when the velocity rule is switched on
+        if (ruleProperties.velocity().enabled()) {
+            facts.put("recentTransactionCount",
+                    velocityCounter.recordAndCount(event, ruleProperties.velocity().window()));
+        }
         rulesEngine.fire(fraudRules, facts);
 
         if (result.isFlagged()) {

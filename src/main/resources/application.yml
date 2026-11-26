@@ -62,7 +62,6 @@ springdoc:
 # e.g. FRAUD_RULES_VELOCITY_MAXTRANSACTIONS=10
 fraud:
   rules:
-    # Currencies listed here are the supported ones - anything else gets UNSUPPORTED_CURRENCY
     high-value:
       enabled: true
       thresholds:
