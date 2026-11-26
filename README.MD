@@ -54,7 +54,7 @@ endpoints query.
 | Concern              | Choice                                    |
 |-----------------------|--------------------------------------------|
 | Language / runtime     | Java 21                                    |
-| Framework              | Spring Boot 3.1.4 (Web, Data JPA, Validation, Actuator) |
+| Framework              | Spring Boot 4.2.0 (Web, Data JPA, Validation, Actuator) |
 | Database                | PostgreSQL 16                              |
 | Velocity counts         | Redis 7 (sorted set per customer, falls back to Postgres) |
 | Schema migrations       | Flyway                                      |
@@ -360,8 +360,7 @@ A few choices worth calling out, since they were deliberate trade-offs rather th
   with the same `eventId` instead of getting a `409` for an event that never got its alert.
 - **Synchronous evaluation over an event queue.** The brief describes "processing
   categorized transaction events" - a message queue (Kafka, etc.) is a natural production
-  evolution,
-  The assessment uses REST endpoint to demo, and test end-to-end.
+  evolution. The assessment uses REST endpoint to demo, and test end-to-end.
 - **Velocity counts in Redis.** Instead of a `COUNT` query on `transaction_events` for every
   event, `VelocityCounter` keeps a Redis sorted set per customer and trims it to the window.
   If Redis is down it falls back to the Postgres count. Postgres stays the source of truth.
