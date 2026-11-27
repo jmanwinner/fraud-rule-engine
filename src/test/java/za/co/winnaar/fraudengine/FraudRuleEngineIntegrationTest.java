@@ -4,27 +4,19 @@ import za.co.winnaar.fraudengine.controller.FraudAlertResponse;
 import za.co.winnaar.fraudengine.controller.FraudCheckResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.support.BasicAuthenticationInterceptor;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,9 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * duplicate submission), and the velocity check counting through Redis.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
 @Testcontainers
+@SuppressWarnings("resource") // container lifecycle is managed by the Testcontainers extension
 class FraudRuleEngineIntegrationTest {
+
+    private static final String EVENTS_PATH = "/api/v1/transaction-events";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16")
@@ -61,19 +55,20 @@ class FraudRuleEngineIntegrationTest {
     @LocalServerPort
     private int port;
 
-    @Autowired
-    private TestRestTemplate restTemplate;
-
     @Value("${spring.security.user.name}")
     private String apiUsername;
 
     @Value("${spring.security.user.password}")
     private String apiPassword;
 
+    private RestTestClient client;
+
     @BeforeEach
-    void authenticateRequests() {
-        restTemplate.getRestTemplate().setInterceptors(
-                List.of(new BasicAuthenticationInterceptor(apiUsername, apiPassword)));
+    void createAuthenticatedClient() {
+        client = RestTestClient.bindToServer()
+                .baseUrl("http://localhost:" + port)
+                .defaultHeaders(headers -> headers.setBasicAuth(apiUsername, apiPassword))
+                .build();
     }
 
     @Test
@@ -81,27 +76,28 @@ class FraudRuleEngineIntegrationTest {
         UUID eventId = UUID.randomUUID();
         UUID customerId = UUID.randomUUID();
 
-        ResponseEntity<FraudCheckResponse> submitResponse = restTemplate.postForEntity(
-                url("/api/v1/transaction-events"),
-                jsonRequest(highValuePayload(eventId, customerId)),
-                FraudCheckResponse.class
-        );
+        FraudCheckResponse submitted = submit(highValuePayload(eventId, customerId))
+                .expectStatus().isOk()
+                .expectBody(FraudCheckResponse.class)
+                .returnResult()
+                .getResponseBody();
 
-        assertThat(submitResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(submitResponse.getBody()).isNotNull();
-        assertThat(submitResponse.getBody().flagged()).isTrue();
-        assertThat(submitResponse.getBody().flags())
+        assertThat(submitted).isNotNull();
+        assertThat(submitted.flagged()).isTrue();
+        assertThat(submitted.flags())
                 .anyMatch(flag -> flag.ruleName().equals("HIGH_VALUE_TRANSACTION"));
 
-        ResponseEntity<FraudAlertResponse> getResponse = restTemplate.getForEntity(
-                url("/api/v1/transaction-events/" + eventId),
-                FraudAlertResponse.class
-        );
+        FraudAlertResponse retrieved = client.get()
+                .uri(EVENTS_PATH + "/{eventId}", eventId)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(FraudAlertResponse.class)
+                .returnResult()
+                .getResponseBody();
 
-        assertThat(getResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(getResponse.getBody()).isNotNull();
-        assertThat(getResponse.getBody().eventId()).isEqualTo(eventId);
-        assertThat(getResponse.getBody().customerId()).isEqualTo(customerId);
+        assertThat(retrieved).isNotNull();
+        assertThat(retrieved.eventId()).isEqualTo(eventId);
+        assertThat(retrieved.customerId()).isEqualTo(customerId);
     }
 
     @Test
@@ -121,29 +117,18 @@ class FraudRuleEngineIntegrationTest {
                 }
                 """.formatted(UUID.randomUUID(), Instant.now());
 
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                url("/api/v1/transaction-events"),
-                jsonRequest(invalidJson),
-                String.class
-        );
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody()).contains("eventId");
+        submit(invalidJson)
+                .expectStatus().isBadRequest()
+                .expectBody(String.class)
+                .value(body -> assertThat(body).contains("eventId"));
     }
 
     @Test
     void submittingSameEventTwice_returns409OnSecondAttempt() {
-        UUID eventId = UUID.randomUUID();
-        UUID customerId = UUID.randomUUID();
-        String payload = highValuePayload(eventId, customerId);
+        String payload = highValuePayload(UUID.randomUUID(), UUID.randomUUID());
 
-        ResponseEntity<FraudCheckResponse> first = restTemplate.postForEntity(
-                url("/api/v1/transaction-events"), jsonRequest(payload), FraudCheckResponse.class);
-        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
-
-        ResponseEntity<String> second = restTemplate.postForEntity(
-                url("/api/v1/transaction-events"), jsonRequest(payload), String.class);
-        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        submit(payload).expectStatus().isOk();
+        submit(payload).expectStatus().isEqualTo(409);
     }
 
     @Test
@@ -152,12 +137,12 @@ class FraudRuleEngineIntegrationTest {
         UUID customerId = UUID.randomUUID();
         FraudCheckResponse last = null;
         for (int i = 1; i <= 6; i++) {
-            ResponseEntity<FraudCheckResponse> response = restTemplate.postForEntity(
-                    url("/api/v1/transaction-events"),
-                    jsonRequest(highValuePayload(UUID.randomUUID(), customerId)),
-                    FraudCheckResponse.class);
-            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-            last = response.getBody();
+            last = submit(highValuePayload(UUID.randomUUID(), customerId))
+                    .expectStatus().isOk()
+                    .expectBody(FraudCheckResponse.class)
+                    .returnResult()
+                    .getResponseBody();
+            assertThat(last).isNotNull();
 
             if (i == 5) {
                 assertThat(last.flags()).noneMatch(flag -> flag.ruleName().equals("VELOCITY_CHECK"));
@@ -170,11 +155,20 @@ class FraudRuleEngineIntegrationTest {
     @Test
     void healthAndProbeEndpoints_areUp() {
         for (String path : new String[]{"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"}) {
-            ResponseEntity<String> response = restTemplate.getForEntity(url(path), String.class);
-
-            assertThat(response.getStatusCode()).as(path).isEqualTo(HttpStatus.OK);
-            assertThat(response.getBody()).as(path).contains("\"status\":\"UP\"");
+            client.get().uri(path)
+                    .exchange()
+                    .expectStatus().isOk()
+                    .expectBody(String.class)
+                    .value(body -> assertThat(body).as(path).contains("\"status\":\"UP\""));
         }
+    }
+
+    private RestTestClient.ResponseSpec submit(String jsonBody) {
+        return client.post()
+                .uri(EVENTS_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(jsonBody)
+                .exchange();
     }
 
     private String highValuePayload(UUID eventId, UUID customerId) {
@@ -193,15 +187,5 @@ class FraudRuleEngineIntegrationTest {
                   "cardLast4": "4242"
                 }
                 """.formatted(eventId, customerId, UUID.randomUUID(), Instant.now());
-    }
-
-    private HttpEntity<String> jsonRequest(String body) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        return new HttpEntity<>(body, headers);
-    }
-
-    private String url(String path) {
-        return "http://localhost:%d%s".formatted(port, path);
     }
 }
