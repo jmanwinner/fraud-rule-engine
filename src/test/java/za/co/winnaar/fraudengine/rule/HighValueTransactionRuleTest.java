@@ -33,14 +33,14 @@ class HighValueTransactionRuleTest {
 
     @Test
     void belowMediumThreshold_isNotFlagged() {
-        FraudCheckResult result = evaluate(amount("49999.99"));
+        FraudCheckResult result = evaluate(amount("49999.99"), "ZAR");
 
         assertThat(result.isFlagged()).isFalse();
     }
 
     @Test
     void atMediumThreshold_isFlaggedMedium() {
-        FraudCheckResult result = evaluate(amount("50000.00"));
+        FraudCheckResult result = evaluate(amount("50000.00"), "ZAR");
 
         assertThat(result.isFlagged()).isTrue();
         assertThat(result.highestSeverity()).isEqualTo(Severity.MEDIUM);
@@ -48,7 +48,7 @@ class HighValueTransactionRuleTest {
 
     @Test
     void atHighThreshold_isFlaggedHigh() {
-        FraudCheckResult result = evaluate(amount("150000.00"));
+        FraudCheckResult result = evaluate(amount("150000.00"), "ZAR");
 
         assertThat(result.isFlagged()).isTrue();
         assertThat(result.getFlags().get(0).ruleName()).isEqualTo("HIGH_VALUE_TRANSACTION");
@@ -69,10 +69,6 @@ class HighValueTransactionRuleTest {
         FraudCheckResult result = evaluate(amount("200000.00"), "EUR");
 
         assertThat(result.isFlagged()).isFalse();
-    }
-
-    private FraudCheckResult evaluate(BigDecimal amount) {
-        return evaluate(amount, "ZAR");
     }
 
     private FraudCheckResult evaluate(BigDecimal amount, String currency) {
