@@ -27,27 +27,33 @@ retrieval via a REST API.
 
 ## Architecture overview
 
-```
-POST /api/v1/transaction-events
-        |
-        v
-TransactionEventController  (validates the incoming payload)
-        |
-        v
-FraudEvaluationService
-        |-- persists the raw event to transaction_events (always, regardless of outcome)
-        |-- assembles Facts (the event + any historical lookups a rule needs,
-        |   e.g. recent transaction count for the velocity check, from Redis)
-        |-- fires the Easy Rules engine against the configured rule set
-        |-- if any rule matched, persists a FraudAlert to fraud_alerts
-        v
-FraudCheckResponse  (returned to the caller)
+```mermaid
+flowchart TD
+    Client([API client]) -->|HTTP Basic| Security[Spring Security]
+    Probes([Health checks]) -->|no auth| Actuator[Actuator<br/>liveness / readiness]
+    Security --> Controller[TransactionEventController<br/>validates the payload]
+    Controller -.->|exceptions| Handler[GlobalExceptionHandler<br/>ErrorResponse body]
+    Controller --> Service[FraudEvaluationService]
+
+    Service -->|1. save raw event| Events
+    Service -->|2. count recent events,<br/>if velocity rule on| Counter[VelocityCounter]
+    Counter -->|sorted set per customer| Redis[(Redis)]
+    Counter -.->|Redis down| Events
+    Service -->|3. fire rules| Engine[Easy Rules engine<br/>HighValue, OddHour, Structuring,<br/>Velocity, UnsupportedCurrency]
+    Service -->|4. save alert if flagged| Alerts
+    Service -.->|GET reads alerts| Alerts
+
+    subgraph Postgres[PostgreSQL]
+        Events[(transaction_events)]
+        Alerts[(fraud_alerts)]
+    end
 ```
 
 Every incoming event is recorded in `transaction_events`, whether or not it was flagged -
 this is what lets history-dependent rules (like the velocity check) query recent activity.
 `fraud_alerts` only stores events that were actually flagged, and is what the retrieval
-endpoints query.
+endpoints query. Steps 1 and 4 run in one transaction - if the alert can't be saved, the event
+is rolled back too.
 
 ## Tech stack
 
