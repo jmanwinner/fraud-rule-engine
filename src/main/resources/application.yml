@@ -29,6 +29,16 @@ spring:
   jackson:
     time-zone: Africa/Johannesburg
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fraud-rule-engine
+      # A new consumer group starts from the oldest unprocessed message, not just new ones
+      auto-offset-reset: earliest
+    listener:
+      # One consumer thread per partition
+      concurrency: 3
+
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -91,6 +101,17 @@ fraud:
       window: 10m
     unsupported-currency:
       enabled: true
+
+  # Kafka input - the dead letter topic is always <topic>.DLT
+  kafka:
+    topic: transaction-events
+    partitions: 3
+    # 1 for the single local broker - 3 in production so a broker can fail without losing messages
+    replicas: 1
+    # Retried this many times, this far apart, before the message goes to the dead letter topic
+    retry:
+      interval: 1s
+      max-attempts: 3
 
 logging:
   level:

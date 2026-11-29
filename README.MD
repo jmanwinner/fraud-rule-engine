@@ -15,6 +15,7 @@ retrieval via a REST API.
   - [Option A: Docker Compose (recommended)](#option-a-docker-compose-recommended)
   - [Option B: Run locally with Maven](#option-b-run-locally-with-maven)
 - [Security](#security)
+- [Kafka input](#kafka-input)
 - [API reference](#api-reference)
 - [Sample events](#sample-events)
 - [Fraud rules](#fraud-rules)
@@ -34,6 +35,9 @@ flowchart TD
     Security --> Controller[TransactionEventController<br/>validates the payload]
     Controller -.->|exceptions| Handler[GlobalExceptionHandler<br/>ErrorResponse body]
     Controller --> Service[FraudEvaluationService]
+    Producer([Event producer]) -->|topic transaction-events,<br/>keyed by customerId| Listener[TransactionEventListener<br/>validates the payload]
+    Listener --> Service
+    Listener -.->|failed after retries| DLT[(transaction-events.DLT)]
 
     Service -->|1. save raw event| Events
     Service -->|2. count recent events,<br/>if velocity rule on| Counter[VelocityCounter]
@@ -63,6 +67,7 @@ is rolled back too.
 | Framework              | Spring Boot 4.2.0 (Web, Data JPA, Validation, Actuator) |
 | Database                | PostgreSQL 16                              |
 | Velocity counts         | Redis 7 (sorted set per customer, falls back to Postgres) |
+| Messaging               | Apache Kafka 3.8 (KRaft), Spring Kafka - second input next to REST |
 | Schema migrations       | Flyway                                      |
 | Rule engine              | [Easy Rules](https://github.com/j-easy/easy-rules) (`easy-rules-core`) |
 | API documentation         | springdoc-openapi (Swagger UI)              |
@@ -79,12 +84,13 @@ is rolled back too.
   - Maven 3.9+
   - A local PostgreSQL 16 instance
   - Redis 7 (optional - without it the velocity check falls back to Postgres)
+  - Kafka (optional if you only use the REST API - the listener just keeps retrying to connect)
 
 ## Running the service
 
 ### Option A: Docker Compose (recommended)
 
-This builds the application image and starts it alongside a Postgres container with a
+This builds the application image and starts it alongside Postgres, Redis and Kafka with a
 single command. Flyway migrations run automatically on startup.
 
 ```bash
@@ -95,6 +101,8 @@ The API will be available at `http://localhost:8080`.
 Swagger UI: `http://localhost:8080/swagger-ui.html` (log in with the API credentials)
 Health: `http://localhost:8080/actuator/health` (probes at `/actuator/health/liveness` and
 `/actuator/health/readiness`)
+Kafka UI: `http://localhost:8090` (topics, messages and the dead letter topic)
+Postgres is exposed on `localhost:5433`, so it doesn't clash with a local install on 5432.
 
 To stop and remove the containers:
 
@@ -132,7 +140,42 @@ docker compose down -v
 | `REDIS_PORT`           | `6379`                | Redis port                                |
 | `API_USERNAME`         | `admin`               | API user (HTTP Basic)                     |
 | `API_PASSWORD`         | `admin`               | API password (HTTP Basic)                 |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092`   | Kafka broker(s)                           |
 | `SERVER_PORT`          | `8080`                | Port the API listens on                   |
+
+## Kafka input
+
+Transaction events can also be published to Kafka instead of calling the REST API. Both go
+through the same `FraudEvaluationService`, so the rules, storage and alerts are identical.
+
+- **Topic `transaction-events`**, 3 partitions, keyed by `customerId` - a customer's events
+  always land on the same partition, so they're processed in order. Partitions are what let
+  more consumers process in parallel (`spring.kafka.listener.concurrency: 3`).
+- **Same JSON and validation as REST** - the listener uses the app's `JsonMapper` and the
+  same `@Valid` rules on `TransactionEvent`.
+- **Retries, then a dead letter topic** - a failure (e.g. the database is down) is retried 3
+  times a second apart, then the message is published to `transaction-events.DLT` so it isn't
+  lost and doesn't block the partition. Broken JSON or a failed validation goes straight to the
+  DLT, since retrying won't fix it.
+- **Duplicates are skipped** - Kafka delivers at least once, so the same event can arrive
+  twice (e.g. after a consumer rebalance). A duplicate `eventId` is logged and skipped, which
+  makes the consumer idempotent.
+- **Configurable** - topic, partitions, replicas and the retry interval and attempts are set
+  under `fraud.kafka` in `application.yml` (replicas would be 3 in production). The dead letter
+  topic is always `<topic>.DLT`.
+- **Security** - locally the broker runs PLAINTEXT for simplicity.
+
+Publish an event (the part before `|` is the key):
+
+```powershell
+('a1c9e8b0-1234-4abc-9def-0987654321ab|{"eventId":"' + [guid]::NewGuid() + '","customerId":"a1c9e8b0-1234-4abc-9def-0987654321ab","transactionId":"txn_1","timestamp":"2026-07-16T14:00:00Z","amount":84500.00,"currency":"ZAR","category":"ELECTRONICS","merchant":{"name":"Shop","mcc":"5732"},"location":{"country":"ZA","city":"Johannesburg","latitude":-26.2,"longitude":28.0},"paymentMethod":"CARD"}') | docker exec -i fraud-engine-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic transaction-events --property parse.key=true --property "key.separator=|"
+```
+
+Read the dead letter topic (the headers show why each message failed):
+
+```bash
+docker exec -it fraud-engine-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic transaction-events.DLT --from-beginning --property print.headers=true
+```
 
 ## Security
 
@@ -302,7 +345,7 @@ add a `@Bean` method for it in `RulesEngineConfig`.
 
 ## Testing
 
-**Automated tests: 31 tests, all passing.**
+**Automated tests: 36 tests, all passing.**
 
 ```bash
 mvn test
@@ -334,11 +377,16 @@ that a request without credentials gets a 401.
 **Service test** (`VelocityCounterTest`, 1 test) - checks the velocity count falls back to
 the database when Redis is down.
 
-**Integration test** (`FraudRuleEngineIntegrationTest`, 5 tests) - exercises the full stack
+**Listener test** (`TransactionEventListenerTest`, 3 tests) - broken JSON and invalid events
+fail without being evaluated (so they go to the DLT), and a duplicate event is skipped.
+
+**Integration test** (`FraudRuleEngineIntegrationTest`, 7 tests) - exercises the full stack
 end-to-end: submit → evaluate → persist → retrieve, plus the two error paths a client is
 most likely to hit (invalid payload, duplicate submission), the velocity check through
-Redis, and that the health, liveness and readiness endpoints are up. Uses Testcontainers to spin up a
-real, throwaway Postgres 16 and Redis 7 container per run, so it genuinely exercises the Flyway
+Redis, an event published to Kafka ending up as a stored alert, a broken Kafka message ending
+up on the dead letter topic, and that the health, liveness
+and readiness endpoints are up. Uses Testcontainers to spin up a
+real, throwaway Postgres 16, Redis 7 and Kafka container per run, so it genuinely exercises the Flyway
 migrations and JSONB persistence - not a simplified in-memory substitute.
 
 **Requires Docker running locally** (the integration test only - unit tests need nothing
@@ -364,9 +412,9 @@ A few choices worth calling out, since they were deliberate trade-offs rather th
 - **One transaction per evaluation.** The raw event and its alert are saved together or not at
   all. If saving the alert fails, the event is rolled back too, so the client can safely retry
   with the same `eventId` instead of getting a `409` for an event that never got its alert.
-- **Synchronous evaluation over an event queue.** The brief describes "processing
-  categorized transaction events" - a message queue (Kafka, etc.) is a natural production
-  evolution. The assessment uses REST endpoint to demo, and test end-to-end.
+- **Kafka and REST side by side.** REST gives an immediate answer (useful for checks in the
+  payment flow and for demoing), Kafka absorbs bursts and keeps events safe when the database
+  is down - they wait on the topic, get retried, and land on the DLT if they still fail.
 - **Velocity counts in Redis.** Instead of a `COUNT` query on `transaction_events` for every
   event, `VelocityCounter` keeps a Redis sorted set per customer and trims it to the window.
   If Redis is down it falls back to the Postgres count. Postgres stays the source of truth.
@@ -376,11 +424,12 @@ A few choices worth calling out, since they were deliberate trade-offs rather th
 ```
 src/main/java/za/co/winnaar/fraudengine/
 ├── FraudRuleEngineApplication.java
-├── config/     - RulesEngineConfig, FraudRuleProperties
+├── config/     - RulesEngineConfig, FraudRuleProperties, SecurityConfig, KafkaConfig
 ├── controller/ - REST controllers and response DTOs
 ├── model/      - JPA entities and internal domain objects (FraudCheckResult, etc.)
 ├── event/      - Inbound event DTO (TransactionEvent)
 ├── exception/  - GlobalExceptionHandler and custom exceptions
+├── listener/   - TransactionEventListener (Kafka input)
 ├── repository/ - Spring Data JPA repositories
 ├── rule/       - Easy Rules rule classes
 └── service/    - FraudEvaluationService (orchestration), VelocityCounter (Redis)
@@ -394,5 +443,6 @@ src/test/java/za/co/winnaar/fraudengine/
 ├── FraudRuleEngineIntegrationTest.java
 ├── config/ - RulesEngineConfigTest
 ├── controller/ - TransactionEventControllerTest (web layer, service mocked)
+├── listener/ - TransactionEventListenerTest
 └── rule/ - one unit test class per rule
 ```
