@@ -4,6 +4,8 @@ A Spring Boot service that evaluates incoming, categorized transaction events ag
 configurable set of fraud rules, flags suspicious transactions, and stores the results for
 retrieval via a REST API.
 
+> Just want to try it? See [QUICKSTART.md](QUICKSTART.md) - URLs, credentials and copy-paste requests.
+
 ---
 
 ## Table of contents
