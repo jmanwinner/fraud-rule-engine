@@ -1,0 +1,21 @@
+{
+  "eventId": "b3f1e2a0-9c2d-4e5a-8f11-2f7a6d9c1122",
+  "customerId": "a1c9e8b0-1236-4abc-9def-0987654321ab",
+  "transactionId": "txn_8827365",
+  "timestamp": "2026-07-16T14:00:00Z",
+  "amount": 1200.00,
+  "currency": "EUR",
+  "category": "TRAVEL",
+  "merchant": {
+    "name": "Lufthansa",
+    "mcc": "4722"
+  },
+  "location": {
+    "country": "DE",
+    "city": "Berlin",
+    "latitude": 52.5200,
+    "longitude": 13.4050
+  },
+  "paymentMethod": "CARD",
+  "cardLast4": "4242"
+}

@@ -1,13 +1,15 @@
 package za.co.winnaar.fraudengine.service;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jeasy.rules.api.Facts;
 import org.jeasy.rules.api.Rules;
 import org.jeasy.rules.api.RulesEngine;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import za.co.winnaar.fraudengine.config.FraudRuleProperties;
 import za.co.winnaar.fraudengine.model.FraudCheckResult;
 import za.co.winnaar.fraudengine.event.TransactionEvent;
 import za.co.winnaar.fraudengine.model.FraudAlert;
@@ -16,8 +18,6 @@ import za.co.winnaar.fraudengine.model.TransactionEventRecord;
 import za.co.winnaar.fraudengine.repository.TransactionEventRepository;
 import za.co.winnaar.fraudengine.exception.FraudAlertNotFoundException;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -27,28 +27,21 @@ import java.util.UUID;
  * to a shared FraudCheckResult, which may be persisted as an alert.
  */
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class FraudEvaluationService {
-
-    private static final Logger log = LoggerFactory.getLogger(FraudEvaluationService.class);
-
-    private static final Duration VELOCITY_WINDOW = Duration.ofMinutes(10);
 
     private final FraudAlertRepository fraudAlertRepository;
     private final TransactionEventRepository transactionEventRepository;
     private final RulesEngine rulesEngine;
     private final Rules fraudRules;
+    private final FraudRuleProperties ruleProperties;
+    private final VelocityCounter velocityCounter;
 
-    public FraudEvaluationService(FraudAlertRepository fraudAlertRepository,
-                                   TransactionEventRepository transactionEventRepository,
-                                   RulesEngine rulesEngine,
-                                   Rules fraudRules) {
-        this.fraudAlertRepository = fraudAlertRepository;
-        this.transactionEventRepository = transactionEventRepository;
-        this.rulesEngine = rulesEngine;
-        this.fraudRules = fraudRules;
-    }
-
+    // Event and alert are saved together or not at all - otherwise a failed alert save leaves the
+    // event behind, and the client's retry gets rejected as a duplicate with no alert ever stored
+    @Transactional
     public FraudCheckResult evaluate(TransactionEvent event) {
         long startedAt = System.nanoTime();
         log.info("Evaluating transaction event {} for customer {}", event.eventId(), event.customerId());
@@ -60,8 +53,11 @@ public class FraudEvaluationService {
         Facts facts = new Facts();
         facts.put("transaction", event);
         facts.put("fraudResult", result);
-        facts.put("recentTransactionCount", countRecentTransactions(event));
-
+        // Only hit Redis/the DB for the count when the velocity rule is switched on
+        if (ruleProperties.velocity().enabled()) {
+            facts.put("recentTransactionCount",
+                    velocityCounter.recordAndCount(event, ruleProperties.velocity().window()));
+        }
         rulesEngine.fire(fraudRules, facts);
 
         if (result.isFlagged()) {
@@ -93,13 +89,8 @@ public class FraudEvaluationService {
                 event.currency(),
                 event.timestamp()
         );
-        transactionEventRepository.save(record);
-    }
-
-    private long countRecentTransactions(TransactionEvent event) {
-        Instant windowStart = event.timestamp().minus(VELOCITY_WINDOW);
-        return transactionEventRepository.countByCustomerIdAndOccurredAtGreaterThanEqual(
-                event.customerId(), windowStart);
+        // Flush now so a duplicate eventId fails here (409) and not only at commit, after the rules ran
+        transactionEventRepository.saveAndFlush(record);
     }
 
     private void persist(TransactionEvent event, FraudCheckResult result) {
@@ -117,11 +108,14 @@ public class FraudEvaluationService {
     }
 
     public FraudAlert getByEventId(UUID eventId) {
+        log.info("Retrieving fraud alert for event {}", eventId);
         return fraudAlertRepository.findByEventId(eventId)
                 .orElseThrow(() -> new FraudAlertNotFoundException(eventId));
     }
 
     public Page<FraudAlert> getByCustomerId(UUID customerId, Pageable pageable) {
+        log.info("Retrieving fraud alerts for customer {} (page {}, size {})",
+                customerId, pageable.getPageNumber(), pageable.getPageSize());
         return fraudAlertRepository.findByCustomerId(customerId, pageable);
     }
 }

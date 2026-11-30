@@ -2,6 +2,12 @@ spring:
   application:
     name: fraud-rule-engine
 
+  security:
+    user:
+      # Local defaults - set API_USERNAME / API_PASSWORD in any real environment
+      name: ${API_USERNAME:admin}
+      password: ${API_PASSWORD:admin}
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:fraud_engine}
     username: ${DB_USERNAME:fraud_engine}
@@ -23,6 +29,28 @@ spring:
   jackson:
     time-zone: Africa/Johannesburg
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fraud-rule-engine
+      # A new consumer group starts from the oldest unprocessed message, not just new ones
+      auto-offset-reset: earliest
+    listener:
+      # One consumer thread per partition
+      concurrency: 3
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Short - if Redis is slow rather fall back to the database than hang the request
+      timeout: 500ms
+    web:
+      pageable:
+        # Requests for a bigger page are capped to this - stops ?size=1000000 pulling a customer's whole history
+        max-page-size: 100
+        serialization-mode: via-dto
+
 server:
   port: ${SERVER_PORT:8080}
 
@@ -31,17 +59,59 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+# Set enabled: false to switch a rule off - values can be overridden per environment,
+# e.g. FRAUD_RULES_VELOCITY_MAXTRANSACTIONS=10
 fraud:
   rules:
-    - za.co.winnaar.fraudengine.rule.HighValueTransactionRule
-    - za.co.winnaar.fraudengine.rule.OddHourTransactionRule
-    - za.co.winnaar.fraudengine.rule.RoundNumberStructuringRule
-    - za.co.winnaar.fraudengine.rule.VelocityCheckRule
+    high-value:
+      enabled: true
+      thresholds:
+        ZAR:
+          medium-threshold: "50000.00"
+          high-threshold: "150000.00"
+        USD:
+          medium-threshold: "2800.00"
+          high-threshold: "8500.00"
+    odd-hour:
+      enabled: true
+      zone: Africa/Johannesburg
+      window-start: "02:00"
+      window-end: "05:00"
+    # ZAR only - the reporting threshold is a South African one
+    structuring:
+      enabled: true
+      thresholds:
+        ZAR:
+          threshold: "24999.99"
+          # Amounts within this margin below the threshold are considered suspicious -
+          # wide enough to catch "just under" behaviour without flagging every mid-range transaction
+          margin: "3000.00"
+    velocity:
+      enabled: true
+      max-transactions: 5
+      window: 10m
+    unsupported-currency:
+      enabled: true
+
+  # Kafka input - the dead letter topic is always <topic>.DLT
+  kafka:
+    topic: transaction-events
+    partitions: 3
+    # 1 for the single local broker - 3 in production so a broker can fail without losing messages
+    replicas: 1
+    # Retried this many times, this far apart, before the message goes to the dead letter topic
+    retry:
+      interval: 1s
+      max-attempts: 3
 
 logging:
   level:

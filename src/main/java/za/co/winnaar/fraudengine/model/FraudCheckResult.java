@@ -1,7 +1,11 @@
 package za.co.winnaar.fraudengine.model;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,27 +15,19 @@ import java.util.UUID;
  * After all rules fire, the caller inspects the collected flags.
  */
 
+@RequiredArgsConstructor
 public class FraudCheckResult {
 
+    @Getter
     private final UUID eventId;
-    private final String transactionId;
-    private final List<FraudFlag> flags = new ArrayList<>();
 
-    public FraudCheckResult(UUID eventId, String transactionId) {
-        this.eventId = eventId;
-        this.transactionId = transactionId;
-    }
+    @Getter
+    private final String transactionId;
+
+    private final List<FraudFlag> flags = new ArrayList<>();
 
     public void addFlag(FraudFlag flag) {
         flags.add(flag);
-    }
-
-    public UUID getEventId() {
-        return eventId;
-    }
-
-    public String getTransactionId() {
-        return transactionId;
     }
 
     public List<FraudFlag> getFlags() {
@@ -45,7 +41,7 @@ public class FraudCheckResult {
     public Severity highestSeverity() {
         return flags.stream()
                 .map(FraudFlag::severity)
-                .max(java.util.Comparator.comparingInt(Severity::ordinal))
+                .max(Comparator.comparingInt(Severity::ordinal))
                 .orElse(null);
     }
 }

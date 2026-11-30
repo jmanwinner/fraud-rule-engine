@@ -1,6 +1,14 @@
 package za.co.winnaar.fraudengine.model;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -12,6 +20,8 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "transaction_events")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // required by JPA
 public class TransactionEventRecord {
 
     @Id
@@ -39,10 +49,6 @@ public class TransactionEventRecord {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    protected TransactionEventRecord() {
-        // required by JPA
-    }
-
     public TransactionEventRecord(UUID eventId, UUID customerId, String transactionId,
                                    BigDecimal amount, String currency, Instant occurredAt) {
         this.eventId = eventId;
@@ -56,37 +62,5 @@ public class TransactionEventRecord {
     @PrePersist
     void onCreate() {
         this.createdAt = Instant.now();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getEventId() {
-        return eventId;
-    }
-
-    public UUID getCustomerId() {
-        return customerId;
-    }
-
-    public String getTransactionId() {
-        return transactionId;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public String getCurrency() {
-        return currency;
-    }
-
-    public Instant getOccurredAt() {
-        return occurredAt;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }

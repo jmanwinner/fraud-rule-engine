@@ -56,6 +56,7 @@ public record TransactionEvent(
             String name,
 
             @NotBlank(message = "merchant mcc is required")
+            @Pattern(regexp = "\\d{4}", message = "merchant mcc must be exactly 4 digits")
             String mcc
     ) {}
 
